@@ -1,0 +1,12 @@
+/node_modules/
+/dist/
+/dist-installer/
+target/
+/src-tauri/gen/
+*.log
+.env
+.env.*
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
