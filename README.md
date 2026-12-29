@@ -78,6 +78,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-phase4-insta
 
 安装包输出到 `dist-installer\`。构建脚本先生成前端资源，再启用 `tauri/custom-protocol` 把页面嵌入控制中心。直接用默认参数运行 Cargo 构建设置端会依赖本地开发服务器。
 
+安装脚本和隔离测试都使用各自 Rust 工程下的 `target\x86_64-pc-windows-msvc\release\`，可复用同一套 x64 编译结果。打包时指定 `-SkipBuild` 会直接使用现有程序，请先确认三个程序来自同一版本。只有两个工程都没有这个目录时，脚本才会读取旧的 `target\release\`。
+
 ### 开发时的磁盘占用
 
 控制中心只生成供 Rust 程序链接的 `rlib`，省去额外的静态库和动态库。这个改动影响后续构建，已有的编译缓存仍会保留。两个 Rust 工程的缓存分别位于 `crates/orbitdesk-native/target/` 和 `src-tauri/target/`，清理后首次构建会重新编译依赖。

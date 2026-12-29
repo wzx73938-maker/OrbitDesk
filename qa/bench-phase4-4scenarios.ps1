@@ -100,6 +100,16 @@ function Sample-Scenario([string]$Name) {
     }
 }
 
+$release = 'target\x86_64-pc-windows-msvc\release'
+$nativeDir = Join-Path $PSScriptRoot '..\crates\orbitdesk-native'
+$settingsDir = Join-Path $PSScriptRoot '..\src-tauri'
+if (-not (Test-Path -LiteralPath "$nativeDir\$release") -and -not (Test-Path -LiteralPath "$settingsDir\$release")) {
+    $release = 'target\release'
+}
+$exe = Join-Path $nativeDir "$release\orbitdesk.exe"
+$settingsExe = Join-Path $settingsDir "$release\orbitdesk-settings.exe"
+if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing host: $exe" }
+
 $cfgPath = "$env:APPDATA\OrbitDesk\orbitdesk.config.json"
 $backup = $null
 $appProc = $null
@@ -116,8 +126,6 @@ try {
         [System.IO.File]::WriteAllText($cfgPath, $json, (New-Object System.Text.UTF8Encoding($false)))
     }
 
-    $exe = Join-Path $PSScriptRoot '..\crates\orbitdesk-native\target\release\orbitdesk.exe'
-    $settingsExe = Join-Path $PSScriptRoot '..\src-tauri\target\release\orbitdesk-settings.exe'
     $appProc = Start-Process -FilePath $exe -PassThru
     $bhRect = New-Object BenchP4Win32+RECT
     $cvRect = New-Object BenchP4Win32+RECT

@@ -35,6 +35,22 @@ $root = Join-Path ([IO.Path]::GetTempPath()) ("orbitdesk-mock-" + [guid]::NewGui
 try {
     New-Item -ItemType Directory -Path "$root\qa","$root\crates\orbitdesk-native","$root\src-tauri" | Out-Null
     Copy-Item -LiteralPath $runner -Destination "$root\qa"
+    Copy-Item -LiteralPath "$PSScriptRoot\desktop-session.ps1" -Destination "$root\qa"
+    # A partial x64 build must fail on the missing guard, before invoking NSIS.
+    $release = "$root\crates\orbitdesk-native\target\x86_64-pc-windows-msvc\release"
+    New-Item -ItemType Directory -Path "$root\scripts",$release | Out-Null
+    Copy-Item -LiteralPath "$PSScriptRoot\..\scripts\build-phase4-installer.ps1" -Destination "$root\scripts"
+    New-Item -ItemType File -Path "$release\orbitdesk.exe" | Out-Null
+    # An old guard must never fill a gap in the current set.
+    New-Item -ItemType File -Force -Path "$root\crates\orbitdesk-native\target\release\orbitdesk-guard.exe" | Out-Null
+    $originalPath = $env:PATH
+    try {
+        & "$root\scripts\build-phase4-installer.ps1" -SkipBuild
+        throw 'Incomplete build accepted'
+    } catch {
+        if ($_.Exception.Message -ne "Missing required release binary: $release\orbitdesk-guard.exe") { throw }
+    } finally { $env:PATH = $originalPath }
+
     $mock = Join-Path $root 'mock.ps1'
     @'
 param([int]$FailGate, [switch]$SafeOnly)
@@ -56,6 +72,25 @@ function cargo {
 }
 function npm.cmd { Invoke-MockCommand 2 }
 function powershell.exe {
+    if ($args -contains '-IsolatedSession') {
+        # Run the real profile guard, then stop at the simulated busy desktop.
+        function Get-Process { return $true }
+        $IsolatedSession = $true
+        try {
+            & "$PSScriptRoot\qa\desktop-session.ps1"
+            throw 'Busy desktop accepted'
+        }
+        catch { if ($_.Exception.Message -notlike 'Another OrbitDesk instance*') { throw } }
+        $savedTemp = $env:TEMP
+        try {
+            $env:TEMP = $originalTemp
+            & "$PSScriptRoot\qa\desktop-session.ps1"
+            throw 'Accepted a non-isolated TEMP'
+        } catch {
+            if ($_.Exception.Message -notlike 'Use run-all-qa.ps1*') { throw }
+        } finally { $env:TEMP = $savedTemp }
+        Add-Content -LiteralPath "$PSScriptRoot\scratch-paths.txt" -Value $env:TMP
+    }
     switch -Wildcard ($args -join ' ') {
         '*audit-no-perm-delete.ps1*' { Invoke-MockCommand 3 }
         '*test-single-instance.ps1*' { Invoke-MockCommand 7 }
@@ -88,7 +123,7 @@ exit $LASTEXITCODE
             if (Test-Path -LiteralPath $dir) { throw "Test directory leaked: $dir" }
         }
     }
-    Write-Host '[PASS] 5 invalid results, inaccessible counters, 9 failure injections, full and safe controls.'
+    Write-Host '[PASS] 5 invalid results, inaccessible counters, 9 failure injections, full and safe controls, profile isolation and incomplete x64 build.'
 } finally {
     if ((Test-Path -LiteralPath $root) -and (Resolve-Path -LiteralPath $root).Path -eq $root -and
         (Split-Path -Leaf $root) -match '^orbitdesk-mock-[0-9a-f-]{36}$') {

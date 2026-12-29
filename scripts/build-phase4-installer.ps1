@@ -59,6 +59,9 @@ function Find-MakeNsis {
     return [string]$unique[0]
 }
 
+# Match the isolated QA build, even with a custom Cargo target or output directory.
+$target = 'x86_64-pc-windows-msvc'
+$release = "target\$target\release"
 if (-not $SkipBuild) {
     Write-Host '[1/4] Building Control Center frontend bundle (npm run build)...' -ForegroundColor Cyan
     Push-Location $repoRoot
@@ -72,7 +75,7 @@ if (-not $SkipBuild) {
     Write-Host '[2/4] Building pure-Rust native binaries (orbitdesk.exe + orbitdesk-guard.exe)...' -ForegroundColor Cyan
     Push-Location $nativeCrateDir
     try {
-        cargo build --locked --release --bin orbitdesk --bin orbitdesk-guard
+        cargo build --locked --release --target-dir target --target $target --bin orbitdesk --bin orbitdesk-guard
         if ($LASTEXITCODE -ne 0) { throw "cargo build (orbitdesk-native) failed with exit code $LASTEXITCODE" }
     } finally {
         Pop-Location
@@ -81,19 +84,24 @@ if (-not $SkipBuild) {
     Write-Host '[3/4] Building on-demand Control Center sidecar (orbitdesk-settings.exe)...' -ForegroundColor Cyan
     Push-Location $tauriDir
     try {
-        cargo build --locked --release --features tauri/custom-protocol --bin orbitdesk-settings
+        cargo build --locked --release --target-dir target --target $target --features tauri/custom-protocol --bin orbitdesk-settings
         if ($LASTEXITCODE -ne 0) { throw "cargo build (orbitdesk-settings) failed with exit code $LASTEXITCODE" }
     } finally {
         Pop-Location
     }
 }
 
-$orbitdeskExe = Join-Path $nativeCrateDir 'target\release\orbitdesk.exe'
-$guardExe     = Join-Path $nativeCrateDir 'target\release\orbitdesk-guard.exe'
-$settingsExe  = Join-Path $tauriDir 'target\release\orbitdesk-settings.exe'
+# Support prebuilt 0.2.2 binaries only when neither crate has an x64 output tree.
+if ($SkipBuild -and -not (Test-Path -LiteralPath "$nativeCrateDir\$release") -and
+    -not (Test-Path -LiteralPath "$tauriDir\$release")) {
+    $release = 'target\release'
+}
+$orbitdeskExe = Join-Path $nativeCrateDir "$release\orbitdesk.exe"
+$guardExe     = Join-Path $nativeCrateDir "$release\orbitdesk-guard.exe"
+$settingsExe  = Join-Path $tauriDir "$release\orbitdesk-settings.exe"
 
 foreach ($bin in @($orbitdeskExe, $guardExe, $settingsExe)) {
-    if (-not (Test-Path -LiteralPath $bin)) {
+    if (-not (Test-Path -LiteralPath $bin -PathType Leaf)) {
         throw "Missing required release binary: $bin"
     }
 }

@@ -1,7 +1,7 @@
 # Dot-source only from the isolated child scripts of run-all-qa.ps1.
 $ErrorActionPreference = 'Stop'
 $profileDir = Split-Path -Parent $env:APPDATA
-if (-not $IsolatedSession -or (Split-Path -Parent $profileDir) -ne [IO.Path]::GetTempPath().TrimEnd('\') -or
+if (-not $IsolatedSession -or $env:TEMP -ne "$profileDir\Temp" -or $env:TMP -ne $env:TEMP -or
     (Split-Path -Leaf $profileDir) -notmatch '^orbitdesk-qa-[0-9a-f-]{36}$' -or
     $env:APPDATA -ne "$profileDir\Roaming" -or $env:LOCALAPPDATA -ne "$profileDir\Local") {
     throw 'Use run-all-qa.ps1 -IsolatedSession in a disposable Windows user session.'
