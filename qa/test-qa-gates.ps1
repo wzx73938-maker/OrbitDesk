@@ -38,12 +38,19 @@ try {
     $mock = Join-Path $root 'mock.ps1'
     @'
 param([int]$FailGate, [switch]$SafeOnly)
+$originalTemp = $env:TEMP
+$originalTmp = $env:TMP
 function Invoke-MockCommand([int]$Number) {
     $code = if ($Number -eq $FailGate) { 101 } else { 0 }
     & "$env:SystemRoot\System32\cmd.exe" /d /c "echo mock-$Number & echo line-two & exit /b $code"
 }
 function cargo {
     if ($args[0] -eq 'test') {
+        if ($env:TEMP -ne $env:TMP -or $env:TMP -ne (Join-Path (Split-Path $env:APPDATA) 'Temp')) {
+            throw 'Test scratch directory is not isolated'
+        }
+        Set-Content -LiteralPath (Join-Path $env:TMP 'scratch.txt') -Value 'test'
+        Add-Content -LiteralPath "$PSScriptRoot\scratch-paths.txt" -Value $env:TMP
         if ($PWD.Path.EndsWith('src-tauri')) { Invoke-MockCommand 4 } else { Invoke-MockCommand 1 }
     } elseif ($PWD.Path.EndsWith('src-tauri')) { Invoke-MockCommand 6 } else { Invoke-MockCommand 5 }
 }
@@ -59,6 +66,7 @@ function powershell.exe {
 }
 function Start-Process { throw 'Unexpected launch' }
 & "$PSScriptRoot\qa\run-all-qa.ps1" -SafeOnly:$SafeOnly -IsolatedSession:(-not $SafeOnly)
+if ($env:TEMP -ne $originalTemp -or $env:TMP -ne $originalTmp) { throw 'Temp paths not restored' }
 exit $LASTEXITCODE
 '@ | Set-Content -LiteralPath $mock -Encoding UTF8
     foreach ($i in 0..10) {
@@ -76,6 +84,9 @@ exit $LASTEXITCODE
             }
         }
         if (-not $ok) { throw "Mock case $i failed, exit $code. $log" }
+        foreach ($dir in Get-Content -LiteralPath "$root\scratch-paths.txt") {
+            if (Test-Path -LiteralPath $dir) { throw "Test directory leaked: $dir" }
+        }
     }
     Write-Host '[PASS] 5 invalid results, inaccessible counters, 9 failure injections, full and safe controls.'
 } finally {

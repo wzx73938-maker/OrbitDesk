@@ -9,7 +9,7 @@ autobins = false
 
 [lib]
 name = "orbitdesk_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [[bin]]
 name = "orbitdesk-settings"

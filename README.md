@@ -78,6 +78,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-phase4-insta
 
 安装包输出到 `dist-installer\`。构建脚本先生成前端资源，再启用 `tauri/custom-protocol` 把页面嵌入控制中心。直接用默认参数运行 Cargo 构建设置端会依赖本地开发服务器。
 
+### 开发时的磁盘占用
+
+控制中心只生成供 Rust 程序链接的 `rlib`，省去额外的静态库和动态库。这个改动影响后续构建，已有的编译缓存仍会保留。两个 Rust 工程的缓存分别位于 `crates/orbitdesk-native/target/` 和 `src-tauri/target/`，清理后首次构建会重新编译依赖。
+
 ### 测试
 
 Rust 依赖就绪后，可运行以下检查。安全模式运行两个 Rust 库的测试、前端构建和删除接口扫描，会列出跳过的交互项。
@@ -86,5 +90,7 @@ Rust 依赖就绪后，可运行以下检查。安全模式运行两个 Rust 库
 powershell -NoProfile -ExecutionPolicy Bypass -File .\qa\test-qa-gates.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\qa\run-all-qa.ps1 -SafeOnly
 ```
+
+`run-all-qa.ps1` 为 Rust 测试和隔离桌面测试分别创建临时目录。每项结束后，脚本会恢复原来的 `TEMP` 和 `TMP` 并清理目录。如果桌面测试失败且仍有 `session-guard.json`，脚本会保留该目录并打印路径，方便排查桌面恢复问题。
 
 仅在一次性 Windows 环境中使用 `-IsolatedSession -FullSoak` 或回收站集成测试。它们会操作桌面、移动鼠标、终止测试进程或回收测试文件。更多细节见[架构与测试说明](docs/HANDOVER.md)。

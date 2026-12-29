@@ -17,6 +17,8 @@ function Invoke-QaCommand([string]$Directory, [string]$Command, [string[]]$Argum
     Push-Location -LiteralPath $Directory
     $roaming = $env:APPDATA
     $local = $env:LOCALAPPDATA
+    $temp = $env:TEMP
+    $tmp = $env:TMP
     $sandbox = $null
     $code = $null
     try {
@@ -25,7 +27,8 @@ function Invoke-QaCommand([string]$Directory, [string]$Command, [string[]]$Argum
             $sandbox = Join-Path ([IO.Path]::GetTempPath()) ("orbitdesk-qa-" + [guid]::NewGuid())
             $env:APPDATA = Join-Path $sandbox 'Roaming'
             $env:LOCALAPPDATA = Join-Path $sandbox 'Local'
-            New-Item -ItemType Directory -Path $env:APPDATA,$env:LOCALAPPDATA | Out-Null
+            $env:TEMP = $env:TMP = Join-Path $sandbox 'Temp'
+            New-Item -ItemType Directory -Path $env:APPDATA,$env:LOCALAPPDATA,$env:TEMP | Out-Null
         }
         & $Command @Arguments | Out-Host
         $code = $LASTEXITCODE
@@ -33,6 +36,8 @@ function Invoke-QaCommand([string]$Directory, [string]$Command, [string[]]$Argum
     } finally {
         Pop-Location
         $env:APPDATA = $roaming
+        $env:TEMP = $temp
+        $env:TMP = $tmp
         $env:LOCALAPPDATA = $local
         if ($sandbox -and (Test-Path -LiteralPath $sandbox)) {
             if ($code -ne 0 -and (Test-Path -LiteralPath "$sandbox\Local\OrbitDesk\state\session-guard.json")) {
