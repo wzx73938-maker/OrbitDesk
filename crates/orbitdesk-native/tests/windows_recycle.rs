@@ -24,6 +24,11 @@ fn windows_same_name_versions_and_history() {
     fs::create_dir(&root).unwrap();
     env::set_var("APPDATA", root.join("Roaming"));
     env::set_var("LOCALAPPDATA", root.join("Local"));
+    // The Rust test harness cannot relaunch itself as the host's --cache-icons worker.
+    let platform = orbitdesk_native::platform::create_platform_adapter();
+    for entry in platform.scan_desktop_entries().unwrap() {
+        platform.ensure_icon_cached(&entry.path, 64).unwrap();
+    }
     let state = AppState::initialize();
     let count = query_trash_stats().unwrap().item_count;
     assert!(state.trash_record(None).is_none());
